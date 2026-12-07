@@ -501,6 +501,8 @@ class PolylineDecorator(tool.Blender.ViewportDecorator):
             "X": "X coord: ",
             "Y": "Y coord: ",
             "Z": "Z coord:",
+            "RISE": "Rise: ",
+            "SLOPE": "Slope (%): ",
             "AREA": "Area:",
         }
         mouse_pos = 0, 0

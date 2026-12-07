@@ -237,6 +237,7 @@ classes = (
     ramp.EnableEditingRamp,
     ramp.FinishEditingRamp,
     ramp.CancelEditingRamp,
+    ramp.DrawPolylineRamp,
     ramp.GizmoRampEdition,
     sverchok_modifier.CreateNewSverchokGraph,
     sverchok_modifier.UpdateDataFromSverchok,

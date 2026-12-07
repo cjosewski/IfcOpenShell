@@ -36,15 +36,21 @@ import bpy
 import ifcopenshell
 import ifcopenshell.api.geometry
 import ifcopenshell.api.pset
+import ifcopenshell.api.type
 import ifcopenshell.util.element
 import ifcopenshell.util.representation
+import ifcopenshell.util.type
 import ifcopenshell.util.unit
 from mathutils import Vector
 
 import bonsai.core.geometry
+import bonsai.core.root
 import bonsai.tool as tool
+from bonsai.bim.ifc import IfcStore
 from bonsai.bim.module.drawing import gizmos as gizmo
 from bonsai.bim.module.drawing.gizmos import DimensionGizmoConfig
+from bonsai.bim.module.model.decorator import PolylineDecorator, ProductDecorator
+from bonsai.bim.module.model.polyline import PolylineOperator
 from bonsai.bim.parametric_lifecycle import ParametricEditMixinBase
 
 DEFAULT_THICKNESS = 0.2
@@ -287,3 +293,193 @@ class GizmoRampEdition(bpy.types.GizmoGroup, gizmo.BaseParametricGizmoGroup):
 
     def get_element_height(self, props) -> float:
         return max(props.rise, 0.0)
+
+
+# Snaps to modelled geometry carry that geometry's height; plane and axis snaps don't.
+_GEOMETRY_SNAPS = {"Vertex", "Edge", "Edge Center", "Edge Intersection", "Face", "Mix"}
+
+
+class DrawPolylineRamp(bpy.types.Operator, PolylineOperator, tool.Ifc.Operator):
+    """Draw a parametric ramp flight from its bottom to its top: click the
+    bottom of its centre line, then the top. Both clicks snap, so the top can
+    land on a landing or slab edge at another level. The header shows the
+    run, rise, slope and sloped length while drawing; Tab cycles typed input
+    of the run, the plan angle, the rise and the slope (%)."""
+
+    bl_idname = "bim.draw_polyline_ramp"
+    bl_label = "Draw Ramp Flight"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return context.space_data.type == "VIEW_3D"
+
+    def __init__(self, *args, **kwargs):
+        bpy.types.Operator.__init__(self, *args, **kwargs)
+        PolylineOperator.__init__(self)
+        self.input_options = ["D", "A", "RISE", "SLOPE"]
+        self.input_ui = tool.Polyline.create_input_ui(input_options=self.input_options)
+        self.instructions = {
+            "Cycle Input": {"icons": True, "keys": ["EVENT_TAB"]},
+            "Run Input": {"icons": True, "keys": ["EVENT_D"]},
+            "Rise Input": {"icons": True, "keys": ["EVENT_R"]},
+            "Slope Input": {"icons": True, "keys": ["EVENT_S"]},
+            "Increment Angle": {"icons": True, "keys": ["EVENT_SHIFT", "MOUSE_MMB_SCROLL"]},
+            "Modify Snap Point": {"icons": True, "keys": ["EVENT_M"]},
+        }
+        self.bottom = None
+        self.height_input = None  # "RISE" or "SLOPE", whichever was typed last
+        self.relating_type = None
+        props = tool.Model.get_model_props()
+        if props.relating_type_id:
+            self.relating_type = tool.Ifc.get().by_id(int(props.relating_type_id))
+
+    def recalculate_inputs(self, context):
+        # Rise is a length like the polyline's own inputs; slope is a plain percentage.
+        if self.number_input and self.input_type == "SLOPE":
+            try:
+                float(self.number_output)
+            except ValueError:
+                self.report({"WARNING"}, "The number typed is not valid.")
+                return False
+            self.input_ui.set_value("SLOPE", self.number_output)
+            self.height_input = "SLOPE"
+            return True
+        is_valid = super().recalculate_inputs(context)
+        if is_valid and self.input_type == "RISE":
+            self.height_input = "RISE"
+        return is_valid
+
+    def get_snapped_point(self) -> Vector:
+        """The point under the cursor (or typed), at the height of what it snaps to."""
+        mouse = tool.Model.get_polyline_props().snap_mouse_point[0]
+        x, y = self.input_ui.get_number_value("X"), self.input_ui.get_number_value("Y")
+        if x is None or y is None:
+            x, y = mouse.x, mouse.y
+        if mouse.snap_type in _GEOMETRY_SNAPS:
+            z = mouse.z
+        elif self.bottom is not None:
+            z = self.bottom.z
+        else:
+            z = tool.Root.get_default_container_elevation()
+        return Vector((x, y, z))
+
+    def get_top(self) -> Vector:
+        """The top of the flight: the snapped point, unless a rise or slope was typed."""
+        top = self.get_snapped_point()
+        run = (top - self.bottom).to_2d().length
+        value = self.input_ui.get_number_value(self.height_input) if self.height_input else None
+        if isinstance(value, float):
+            top.z = self.bottom.z + (value if self.height_input == "RISE" else run * value / 100)
+        return top
+
+    def get_readout(self) -> list[str]:
+        if self.bottom is None:
+            return ["Click the bottom of the ramp flight"]
+        top = self.get_top()
+        run, rise = (top - self.bottom).to_2d().length, top.z - self.bottom.z
+        if run < 1e-6:
+            return ["Click the top of the ramp flight"]
+        slope = tool.Model.get_ramp_slope(run, rise)
+        fmt = tool.Polyline.format_input_ui_units
+        readout = [
+            f"Run: {fmt(run)}",
+            f"Rise: {fmt(rise)}",
+            f"Slope: {tool.Model.format_ramp_slope(run, rise)}",
+            f"Sloped length: {fmt(slope['sloped_length'])}",
+        ]
+        if (limit := tool.Model.get_model_props().ramp_max_slope) and abs(slope["percent"]) > limit:
+            readout.append(f"Steeper than {limit:g} %")
+        return readout
+
+    def create_ramp(self, context: bpy.types.Context, top: Vector) -> None:
+        frame, run, rise = tool.Model.get_ramp_frame_from_points(self.bottom, top)
+        if run < 1e-6:
+            self.report({"WARNING"}, "The top must be away from the bottom in plan.")
+            return
+        props = tool.Model.get_model_props()
+        if props.ramp_max_slope and abs(rise / run * 100) > props.ramp_max_slope:
+            self.report(
+                {"WARNING"}, f"Slope {tool.Model.format_ramp_slope(run, rise)} exceeds {props.ramp_max_slope:g} %"
+            )
+
+        ifc_file = tool.Ifc.get()
+        ifc_class = ifcopenshell.util.type.get_applicable_entities(self.relating_type.is_a(), ifc_file.schema)[0]
+        ifc_class = ifc_class.ifc_class
+        obj = bpy.data.objects.new(
+            tool.Model.generate_occurrence_name(self.relating_type, ifc_class), bpy.data.meshes.new("Dummy")
+        )
+        obj.matrix_world = frame
+        bpy.context.view_layer.update()
+        element = bonsai.core.root.assign_class(
+            tool.Ifc, tool.Collector, tool.Root, obj=obj, ifc_class=ifc_class, should_add_representation=False
+        )
+        ifcopenshell.api.type.assign_type(ifc_file, related_objects=[element], relating_type=self.relating_type)
+        data = {"run": run, "rise": rise, "width": props.ramp_width, "alignment": props.ramp_alignment}
+        make_parametric_ramp(obj, data)
+        tool.Blender.select_and_activate_single_object(context, obj)
+
+    def modal(self, context, event):
+        return IfcStore.execute_ifc_operator(self, context, event, method="MODAL")
+
+    def _modal(self, context, event):
+        if not self.relating_type or not self.relating_type.is_a("IfcRampFlightType"):
+            self.report({"WARNING"}, "You need to select a ramp flight type.")
+            self.cleanup(context)
+            return {"FINISHED"}
+
+        PolylineDecorator.update(event, self.tool_state, self.input_ui, self.snapping_points[0])
+        tool.Blender.update_viewport()
+
+        if event.type in {"MIDDLEMOUSE", "WHEELUPMOUSE", "WHEELDOWNMOUSE"}:
+            self.handle_mouse_move(context, event)
+            return {"PASS_THROUGH"}
+
+        self.handle_instructions(context, {}, self.get_readout())
+        self.handle_mouse_move(context, event, should_round=True)
+        self.choose_axis(event)
+        self.handle_snap_selection(context, event)
+
+        is_click = not self.tool_state.is_input_on and event.value == "RELEASE" and event.type == "LEFTMOUSE"
+        is_typed = (
+            self.tool_state.is_input_on
+            and event.value == "RELEASE"
+            and event.type in {"RET", "NUMPAD_ENTER"}
+            and self.bottom is not None
+        )
+        if is_typed and self.recalculate_inputs(context) is False:
+            return {"RUNNING_MODAL"}
+        if is_click or is_typed:
+            if self.bottom is None:
+                self.bottom = self.get_snapped_point()
+                tool.Polyline.insert_polyline_point(self.input_ui, self.tool_state)
+            else:
+                self.create_ramp(context, self.get_top())
+                self.cleanup(context)
+                return {"FINISHED"}
+            tool.Blender.update_viewport()
+            return {"RUNNING_MODAL"}
+
+        self.handle_keyboard_input(context, event)
+        if event.value == "RELEASE" and event.type in {"R", "S"} and self.bottom is not None:
+            self.recalculate_inputs(context)
+            self.tool_state.mode = "Edit"
+            self.tool_state.is_input_on = True
+            self.input_type = self.tool_state.input_type = "RISE" if event.type == "R" else "SLOPE"
+            self.input_ui.set_value(self.input_type, "")
+
+        cancel = self.handle_cancelation(context, event)
+        if cancel is not None:
+            return cancel
+
+        return {"RUNNING_MODAL"}
+
+    def invoke(self, context, event):
+        return IfcStore.execute_ifc_operator(self, context, event, method="INVOKE")
+
+    def _invoke(self, context, event):
+        super().invoke(context, event)
+        ProductDecorator.install(context)
+        self.tool_state.use_default_container = True
+        self.set_initial_plane_method(context, event, "XY")
+        return {"RUNNING_MODAL"}
