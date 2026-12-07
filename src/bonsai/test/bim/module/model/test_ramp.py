@@ -92,6 +92,7 @@ class TestMakeParametricRamp(NewFile):
         assert low < 0  # the layers hang below the top surface
 
         usage = ifcopenshell.util.element.get_material(element, should_skip_usage=False)
+        assert usage.LayerSetDirection == "AXIS3"
         assert usage.DirectionSense == "NEGATIVE"
         common = ifcopenshell.util.element.get_pset(element, "Pset_RampFlightCommon")
         assert common["ClearWidth"] == pytest.approx(1.5)
@@ -138,3 +139,6 @@ class TestMakeParametricRamp(NewFile):
         DumbSlabPlaner().regenerate_from_layer_set(layer_set)
         low, high = _top_surface_z(element)
         assert high == pytest.approx(0.5, abs=1e-4)
+        # 0.3 m measured square to the slope: its lowest corner is at the bottom of the flight.
+        cos_slope = 6.0 / tool.Model.get_ramp_slope(6.0, 0.5)["sloped_length"]
+        assert low == pytest.approx(-0.3 * cos_slope, abs=1e-4)

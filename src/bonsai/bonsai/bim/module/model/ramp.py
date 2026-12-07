@@ -103,6 +103,7 @@ def update_ramp_representation(obj: bpy.types.Object) -> None:
     # The top surface lies on the line from bottom to top; the layers hang below it.
     usage = ifcopenshell.util.element.get_material(element, should_skip_usage=False)
     if usage and usage.is_a("IfcMaterialLayerSetUsage"):
+        usage.LayerSetDirection = "AXIS3"
         usage.DirectionSense = "NEGATIVE"
         usage.OffsetFromReferenceLine = 0.0
 
