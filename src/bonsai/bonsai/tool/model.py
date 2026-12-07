@@ -1059,10 +1059,12 @@ class Model(bonsai.core.tool.Model):
                         "IfcSlabType",
                         "IfcRoofType",
                         "IfcRampType",
+                        "IfcRampFlightType",
                         "IfcPlateType",
                         "IfcSlab",
                         "IfcRoof",
                         "IfcRamp",
+                        "IfcRampFlight",
                         "IfcPlate",
                     ):
                         axis = "AXIS3"
