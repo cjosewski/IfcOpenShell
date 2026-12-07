@@ -32,7 +32,7 @@ import ifcopenshell.util.representation
 import ifcopenshell.util.shape_builder
 import numpy as np
 from ifcopenshell.util.shape_builder import ShapeBuilder, V
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 import bonsai.core.tool
 import bonsai.tool as tool
@@ -587,6 +587,51 @@ class TestGenerateStair2DProfile(NewFile):
         expected_profile = (verts_data, edges_data, faces_data)
         generated_profile = subject.generate_stair_2d_profile(**kwargs)
         self.compare_data(generated_profile, expected_profile)
+
+
+class TestRampGeometry(NewFile):
+    def test_formatting_the_slope_of_the_issue_example(self):
+        # A 6.0 m run rising 0.5 m (IfcOpenShell #10475).
+        assert subject.format_ramp_slope(6.0, 0.5) == "8.33 %, 1:12, 4.76°"
+
+    def test_formatting_a_level_and_a_non_integer_slope(self):
+        assert subject.format_ramp_slope(5.0, 0.0) == "0.00 %, level, 0.00°"
+        assert subject.format_ramp_slope(5.0, 0.4) == "8.00 %, 1:12.5, 4.57°"
+
+    def test_getting_the_sloped_length(self):
+        assert tool.Cad.is_x(subject.get_ramp_slope(6.0, 0.5)["sloped_length"], (6.0**2 + 0.5**2) ** 0.5)
+
+    def test_getting_an_outline_centred_left_or_right(self):
+        length = (6.0**2 + 0.5**2) ** 0.5
+        assert subject.get_ramp_outline(6.0, 0.5, 1.5, "CENTER") == [
+            (0.0, -0.75),
+            (length, -0.75),
+            (length, 0.75),
+            (0.0, 0.75),
+            (0.0, -0.75),
+        ]
+        assert subject.get_ramp_outline(6.0, 0.5, 1.5, "LEFT")[2] == (length, 1.5)
+        assert subject.get_ramp_outline(6.0, 0.5, 1.5, "RIGHT")[0] == (0.0, -1.5)
+
+    def test_getting_a_frame_from_two_points(self):
+        frame, run, rise = subject.get_ramp_frame_from_points(Vector((1, 1, 2)), Vector((4, 5, 3)))
+        assert tool.Cad.is_x(run, 5.0) and tool.Cad.is_x(rise, 1.0)
+        assert np.allclose(frame.translation, (1, 1, 2))
+        assert np.allclose(frame.col[0][:3], (0.6, 0.8, 0))
+        assert np.allclose(frame.col[2][:3], (0, 0, 1))
+
+    def test_the_top_surface_runs_from_bottom_to_top(self):
+        bottom, top = Vector((0, 0, 0)), Vector((6, 0, 0.5))
+        frame, run, rise = subject.get_ramp_frame_from_points(bottom, top)
+        matrix = subject.get_ramp_matrix(frame, run, rise)
+        length = subject.get_ramp_slope(run, rise)["sloped_length"]
+        assert np.allclose(matrix @ Vector((0, 0, 0)), bottom)
+        assert np.allclose(matrix @ Vector((length, 0, 0)), top)
+
+    def test_removing_the_tilt_gives_back_the_level_frame(self):
+        frame, run, rise = subject.get_ramp_frame_from_points(Vector((2, 3, 1)), Vector((-1, 7, 0.5)))
+        level = subject.get_ramp_level_frame(subject.get_ramp_matrix(frame, run, rise))
+        assert np.allclose(np.array(level), np.array(frame))
 
 
 class TestUsingArrays(NewFile):
