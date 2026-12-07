@@ -25,6 +25,7 @@ import bpy
 import ifcopenshell
 import ifcopenshell.util.element
 import ifcopenshell.util.schema
+import ifcopenshell.util.unit
 from ifcopenshell.util.doc import get_entity_doc
 from natsort import natsorted
 
@@ -422,6 +423,10 @@ class RampData:
     def load(cls):
         cls.is_loaded = True
         cls.data = {"pset_data": tool.Model.get_modeling_bbim_pset_data(bpy.context.active_object, "BBIM_Ramp")}
+        if cls.data["pset_data"]:
+            si = ifcopenshell.util.unit.calculate_unit_scale(tool.Ifc.get())
+            data = cls.data["pset_data"]["data_dict"]
+            cls.data["si"] = {key: data[key] * si for key in ("run", "rise", "width")}
 
 
 class SverchokData:
