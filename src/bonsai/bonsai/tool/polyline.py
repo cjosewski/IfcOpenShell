@@ -40,6 +40,8 @@ class Polyline(bonsai.core.tool.Polyline):
         _X: str = ""
         _Y: str = ""
         _Z: str = ""
+        _RISE: str = ""  # Ramp flights: height from bottom to top
+        _SLOPE: str = ""  # Ramp flights: rise over run, in percent
         _AREA: str = "0"
         input_options: list[str] = field(default_factory=list)
 
@@ -68,6 +70,8 @@ class Polyline(bonsai.core.tool.Polyline):
                 return f"{value:.2f}°"
             if attribute_name == "AREA":
                 return Polyline.format_input_ui_units(value, True)
+            if attribute_name == "SLOPE":
+                return f"{value:.2f}"
             else:
                 return Polyline.format_input_ui_units(value)
 

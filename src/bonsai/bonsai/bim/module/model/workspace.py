@@ -598,6 +598,15 @@ class CreateObjectUI:
             row = cls.layout.row(align=True) if ui_context != "TOOL_HEADER" else row
             row.prop(data=cls.props, property="x_angle", text="Slope") if ui_context != "TOOL_HEADER" else "A"
 
+        elif ifc_class == "IfcRampFlightType":
+            row.prop(data=cls.props, property="ramp_width", text="Width" if ui_context != "TOOL_HEADER" else "W")
+            row = cls.layout.row(align=True) if ui_context != "TOOL_HEADER" else row
+            row.prop(data=cls.props, property="ramp_alignment", text="Alignment" if ui_context != "TOOL_HEADER" else "")
+            row = cls.layout.row(align=True) if ui_context != "TOOL_HEADER" else row
+            row.prop(
+                data=cls.props, property="ramp_max_slope", text="Max Slope" if ui_context != "TOOL_HEADER" else "Max"
+            )
+
         elif ifc_class in ("IfcSlabType", "IfcRampType", "IfcRoofType"):
             row.prop(
                 data=cls.props, property="x_angle", text="Slope" if ui_context != "TOOL_HEADER" else "A", icon="FILE_3D"
@@ -1179,7 +1188,9 @@ class Hotkey(bpy.types.Operator, tool.Ifc.Operator):
         for obj in tool.Blender.get_selected_objects():
             obj.select_set(False)
 
-        if tool.Model.get_usage_type(relating_type) == "LAYER2":
+        if relating_type.is_a("IfcRampFlightType"):
+            return bpy.ops.bim.draw_polyline_ramp("INVOKE_DEFAULT")
+        elif tool.Model.get_usage_type(relating_type) == "LAYER2":
             return bpy.ops.bim.draw_polyline_wall("INVOKE_DEFAULT")
         elif tool.Model.get_usage_type(relating_type) == "LAYER3":
             return bpy.ops.bim.draw_polyline_slab("INVOKE_DEFAULT")
