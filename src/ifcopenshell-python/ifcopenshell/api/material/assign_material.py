@@ -187,6 +187,7 @@ class Usecase:
                 "IfcSlabElementedCase",
                 "IfcRoof",
                 "IfcRamp",
+                "IfcRampFlight",
                 "IfcPlate",
                 "IfcPlateStandardCase",
                 "IfcCovering",
