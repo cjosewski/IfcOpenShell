@@ -27,7 +27,7 @@ from bpy.types import Menu, WorkSpaceTool
 import bonsai.core.model as core
 import bonsai.tool as tool
 from bonsai.bim.helper import draw_attribute, prop_with_search
-from bonsai.bim.module.model.data import AuthoringData, ItemData
+from bonsai.bim.module.model.data import AuthoringData, ItemData, RampData
 from bonsai.bim.module.model.prop import get_ifc_class
 from bonsai.bim.module.model.wall import DumbWallAligner, DumbWallJoiner
 from bonsai.bim.module.system.data import PortData
@@ -804,6 +804,11 @@ class EditObjectUI:
             )
             row.operator("bim.offset_walls", icon="FILE_REFRESH", text="")
 
+        elif AuthoringData.data["active_material_usage"] == "LAYER3" and tool.Parametric.is_ramp(
+            tool.Ifc.get_entity(context.active_object)
+        ):
+            cls.draw_ramp_readout(context, row)
+
         elif AuthoringData.data["active_material_usage"] == "LAYER3":
             row.prop(data=cls.props, property="x_angle", text="Angle" if ui_context != "TOOL_HEADER" else "A")
             op = row.operator("bim.change_extrusion_x_angle", icon="FILE_REFRESH", text="")
@@ -1068,6 +1073,20 @@ class EditObjectUI:
         add_layout_hotkey_operator(
             row, "Perform Quantity Take-off", "S_Q", bpy.ops.bim.perform_quantity_take_off.__doc__, ui_context
         )
+
+    @classmethod
+    def draw_ramp_readout(cls, context: bpy.types.Context, row: bpy.types.UILayout) -> None:
+        """A parametric ramp flight's run, rise, width and slope, in place of the slab's
+        angle, which would shear it. Edit them with the ramp's own edit lifecycle."""
+        if not RampData.is_loaded:
+            RampData.load()
+        if not RampData.data["pset_data"]:
+            return
+        run, rise, width = (RampData.data["si"][key] for key in ("run", "rise", "width"))
+        for label, value in (("Run", run), ("Rise", rise), ("Width", width)):
+            row.label(text=f"{label} {tool.Unit.format_distance(value)}")
+        row.label(text=f"Slope {tool.Model.format_ramp_slope(run, rise)}")
+        row.operator("bim.enable_editing_ramp", icon="GREASEPENCIL", text="")
 
     @classmethod
     def draw_modes(cls, context: bpy.types.Context) -> None:
