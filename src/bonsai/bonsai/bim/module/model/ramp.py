@@ -466,7 +466,13 @@ class DrawPolylineRamp(bpy.types.Operator, PolylineOperator, tool.Ifc.Operator):
             self.tool_state.mode = "Edit"
             self.tool_state.is_input_on = True
             self.input_type = self.tool_state.input_type = "RISE" if event.type == "R" else "SLOPE"
+            # Start a fresh number: what was typed for the run must not carry over.
+            self.number_input = []
+            self.number_output = ""
+            self.is_typing = False
             self.input_ui.set_value(self.input_type, "")
+            PolylineDecorator.update(event, self.tool_state, self.input_ui, self.snapping_points[0])
+            tool.Blender.update_viewport()
 
         cancel = self.handle_cancelation(context, event)
         if cancel is not None:
