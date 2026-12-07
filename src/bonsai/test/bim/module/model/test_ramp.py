@@ -83,7 +83,7 @@ class TestMakeParametricRamp(NewFile):
         assert data == {"run": 6.0, "rise": 0.5, "width": 1.5, "alignment": "CENTER"}
 
         # The top surface runs from z = 0 at the bottom to z = 0.5 at the top.
-        matrix = ifcopenshell.util.placement.get_local_placement(element.ObjectPlacement)
+        matrix = ifcopenshell.util.placement.get_placement(element.ObjectPlacement, should_return_si=True)
         length = tool.Model.get_ramp_slope(6.0, 0.5)["sloped_length"]
         assert np.allclose((matrix @ np.array([0, 0, 0, 1]))[:3], (0, 0, 0), atol=1e-6)
         assert np.allclose((matrix @ np.array([length, 0, 0, 1]))[:3], (6, 0, 0.5), atol=1e-6)
@@ -113,7 +113,7 @@ class TestMakeParametricRamp(NewFile):
         assert not props.is_editing
         data = json.loads(ifcopenshell.util.element.get_pset(element, "BBIM_Ramp", "Data"))
         assert data["rise"] == pytest.approx(0.3)
-        matrix = ifcopenshell.util.placement.get_local_placement(element.ObjectPlacement)
+        matrix = ifcopenshell.util.placement.get_placement(element.ObjectPlacement, should_return_si=True)
         length = tool.Model.get_ramp_slope(6.0, 0.3)["sloped_length"]
         assert np.allclose((matrix @ np.array([0, 0, 0, 1]))[:3], (1, 2, 0), atol=1e-6)
         assert np.allclose((matrix @ np.array([length, 0, 0, 1]))[:3], (1, 8, 0.3), atol=1e-6)
