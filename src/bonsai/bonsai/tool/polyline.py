@@ -369,7 +369,7 @@ class Polyline(bonsai.core.tool.Polyline):
 
         expr: (ADD | SUB) dim | (MUL | DIV) NUMBER
 
-        NUMBER: /-?\\d+(?:\\.\\d+)?/
+        NUMBER: /-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)/
         ADD: "+"
         SUB: "-"
         MUL: "*"
@@ -388,7 +388,7 @@ class Polyline(bonsai.core.tool.Polyline):
 
         expr: (ADD | SUB | MUL | DIV) dim
 
-        NUMBER: /-?\\d+(?:\\.\\d+)?/
+        NUMBER: /-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)/
         ADD: "+"
         SUB: "-"
         MUL: "*"
