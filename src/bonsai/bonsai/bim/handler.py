@@ -270,8 +270,11 @@ def _read_headers_into_props(obj, element):
         props.x_angle = x_angle
 
     elif AuthoringData.data["active_material_usage"] == "LAYER3":
-        x_angle = get_x_angle(extrusion)
-        props.x_angle = x_angle
+        # A slab extruded downwards (negative direction sense) slopes like one
+        # extruded upwards: read the angle from the upward direction, so that a
+        # level slab gives 0 and not 180 degrees.
+        x, y, z = extrusion.ExtrudedDirection.DirectionRatios
+        props.x_angle = Vector((0, 1)).angle_signed(Vector((y, z) if z >= 0 else (-y, -z)))
 
     elif AuthoringData.data["active_material_usage"] == "PROFILE":
         props.extrusion_depth = extrusion.Depth * si_conversion
