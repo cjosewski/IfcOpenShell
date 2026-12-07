@@ -36,6 +36,7 @@ def refresh():
     ItemData.is_loaded = False
     ArrayData.is_loaded = False
     StairData.is_loaded = False
+    RampData.is_loaded = False
     SverchokData.is_loaded = False
     WindowData.is_loaded = False
     DoorData.is_loaded = False
@@ -411,6 +412,16 @@ class StairData:
     @classmethod
     def calculated_params(cls):
         return tool.Model.get_active_stair_calculated_params(cls.data["pset_data"]["data_dict"])
+
+
+class RampData:
+    data = {}
+    is_loaded = False
+
+    @classmethod
+    def load(cls):
+        cls.is_loaded = True
+        cls.data = {"pset_data": tool.Model.get_modeling_bbim_pset_data(bpy.context.active_object, "BBIM_Ramp")}
 
 
 class SverchokData:
