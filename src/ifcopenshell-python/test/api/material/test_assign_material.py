@@ -123,6 +123,12 @@ class TestAssignMaterialIFC2X3(test.bootstrap.IFC2X3):
         assert material_set1 != material_set2
         assert material_usage1 != material_usage2
 
+    def test_assign_ramp_flight_layer_set_usage_along_its_thickness(self):
+        element = ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcRampFlight")
+        ifcopenshell.api.material.assign_material(self.file, products=[element], type="IfcMaterialLayerSetUsage")
+        material_usage = ifcopenshell.util.element.get_material(element, should_inherit=False)
+        assert material_usage.LayerSetDirection == "AXIS3"
+
     def test_assign_element_material_list(self):
         element1 = ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcWall")
         element2 = ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcWall")
