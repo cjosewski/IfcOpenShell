@@ -82,6 +82,7 @@ if TYPE_CHECKING:
         BIMPipeSegmentProperties,
         BIMPolylineProperties,
         BIMRailingProperties,
+        BIMRampProperties,
         BIMRoofProperties,
         BIMSlabProperties,
         BIMStairProperties,
@@ -107,6 +108,10 @@ class Model(bonsai.core.tool.Model):
     @classmethod
     def get_stair_props(cls, obj: bpy.types.Object) -> BIMStairProperties:
         return obj.BIMStairProperties  # pyright: ignore[reportAttributeAccessIssue]
+
+    @classmethod
+    def get_ramp_props(cls, obj: bpy.types.Object) -> BIMRampProperties:
+        return obj.BIMRampProperties  # pyright: ignore[reportAttributeAccessIssue]
 
     @classmethod
     def get_wall_props(cls, obj: bpy.types.Object) -> BIMWallProperties:

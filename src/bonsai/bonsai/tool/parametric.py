@@ -167,6 +167,7 @@ class Parametric(bonsai.core.tool.Parametric):
         ),
         ParametricObject("railing", supports_build_edit_lifecycle=True, has_default_parameters=True),
         ParametricObject("roof", supports_build_edit_lifecycle=True, has_default_parameters=True),
+        ParametricObject("ramp", supports_build_edit_lifecycle=True),
         ParametricObject("array", supports_build_edit_lifecycle=True),
         ParametricObject("pipe_segment", supports_build_edit_lifecycle=True),
         ParametricObject("duct_segment", supports_build_edit_lifecycle=True),
@@ -182,6 +183,7 @@ class Parametric(bonsai.core.tool.Parametric):
     STAIR: ClassVar[ParametricObject]
     RAILING: ClassVar[ParametricObject]
     ROOF: ClassVar[ParametricObject]
+    RAMP: ClassVar[ParametricObject]
     ARRAY: ClassVar[ParametricObject]
     PIPE_SEGMENT: ClassVar[ParametricObject]
     DUCT_SEGMENT: ClassVar[ParametricObject]
@@ -456,6 +458,12 @@ class Parametric(bonsai.core.tool.Parametric):
         if element is None:
             return False
         return tool.Pset.get_element_pset(element, "BBIM_Roof") is not None
+
+    @classmethod
+    def is_ramp(cls, element: entity_instance) -> bool:
+        if element is None:
+            return False
+        return tool.Pset.get_element_pset(element, "BBIM_Ramp") is not None
 
     @classmethod
     def is_window(cls, element: entity_instance) -> bool:

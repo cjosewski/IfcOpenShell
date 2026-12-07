@@ -214,6 +214,13 @@ def update_stair(self: "BIMStairProperties", context: bpy.types.Context) -> None
         _get_updater("stair", "regenerate_stair_mesh")(obj)
 
 
+def update_ramp(self: "BIMRampProperties", context: bpy.types.Context) -> None:
+    """Regenerate the ramp flight's preview when a property changes. Does NOT touch IFC."""
+    obj = context.active_object
+    if obj and self.is_editing:
+        _get_updater("ramp", "regenerate_ramp_preview")(obj)
+
+
 def update_wall(self: "BIMWallProperties", context: bpy.types.Context) -> None:
     """Regenerate wall mesh preview when property changes. Does NOT touch IFC."""
     obj = context.active_object
@@ -340,6 +347,25 @@ class BIMModelProperties(PropertyGroup):
         update=update_x_angle,
     )
     type_name: bpy.props.StringProperty(name="Name", default="TYPEX")
+    ramp_width: bpy.props.FloatProperty(
+        name="Ramp Width", default=1.2, min=0.01, subtype="DISTANCE", description="Width of a ramp flight drawn next"
+    )
+    ramp_alignment: bpy.props.EnumProperty(
+        name="Ramp Alignment",
+        items=(
+            ("CENTER", "Center", "Width centred on the line from bottom to top"),
+            ("LEFT", "Left", "Width to the left of the line, looking up the ramp"),
+            ("RIGHT", "Right", "Width to the right of the line, looking up the ramp"),
+        ),
+        default="CENTER",
+    )
+    ramp_max_slope: bpy.props.FloatProperty(
+        name="Max Slope",
+        default=0.0,
+        min=0.0,
+        subtype="PERCENTAGE",
+        description="Warn when a ramp flight drawn next is steeper than this. 0 means no limit",
+    )
     boundary_class: bpy.props.EnumProperty(items=get_boundary_class, name="Boundary Class")
     direction_sense: bpy.props.EnumProperty(
         items=[("POSITIVE", "Positive", ""), ("NEGATIVE", "Negative", "")],
@@ -422,6 +448,9 @@ class BIMModelProperties(PropertyGroup):
         type_page: int
         x_angle: float
         type_name: str
+        ramp_width: float
+        ramp_alignment: Literal["CENTER", "LEFT", "RIGHT"]
+        ramp_max_slope: float
         boundary_class: str
         direction_sense: Literal["POSITIVE", "NEGATIVE"]
         offset_type_vertical: Literal["EXTERIOR", "CENTER", "INTERIOR"]
@@ -1492,6 +1521,51 @@ class BIMDoorProperties(PropertyGroup):
 
 RailingType = Literal["FRAMELESS_PANEL", "WALL_MOUNTED_HANDRAIL"]
 CapType = Literal["TO_END_POST_AND_FLOOR", "TO_END_POST", "TO_FLOOR", "TO_WALL", "180", "NONE"]
+
+
+class BIMRampProperties(PropertyGroup):
+    """A parametric ramp flight: its run and rise, and its width about the
+    centre line from its bottom to its top. Its thickness and material are its
+    type's material layers."""
+
+    non_si_units_props = ("is_editing", "alignment")
+
+    is_editing: bpy.props.BoolProperty(default=False)
+    run: bpy.props.FloatProperty(
+        name="Run", default=6.0, min=0.01, subtype="DISTANCE", update=update_ramp, description="Horizontal length"
+    )
+    rise: bpy.props.FloatProperty(
+        name="Rise", default=0.5, subtype="DISTANCE", update=update_ramp, description="Height from bottom to top"
+    )
+    width: bpy.props.FloatProperty(name="Width", default=1.2, min=0.01, subtype="DISTANCE", update=update_ramp)
+    alignment: bpy.props.EnumProperty(
+        name="Alignment",
+        items=(
+            ("CENTER", "Center", "Width centred on the line from bottom to top"),
+            ("LEFT", "Left", "Width to the left of the line, looking up the ramp"),
+            ("RIGHT", "Right", "Width to the right of the line, looking up the ramp"),
+        ),
+        default="CENTER",
+        update=update_ramp,
+    )
+
+    if TYPE_CHECKING:
+        is_editing: bool
+        run: float
+        rise: float
+        width: float
+        alignment: Literal["CENTER", "LEFT", "RIGHT"]
+
+    def get_general_kwargs(self, convert_to_project_units: bool = False) -> dict[str, Any]:
+        kwargs = {"run": self.run, "rise": self.rise, "width": self.width, "alignment": self.alignment}
+        if not convert_to_project_units:
+            return kwargs
+        return tool.Model.convert_data_to_project_units(kwargs, self.non_si_units_props)
+
+    def set_props_kwargs_from_ifc_data(self, kwargs: dict[str, Any]) -> None:
+        kwargs = tool.Model.convert_data_to_si_units(kwargs, self.non_si_units_props)
+        for prop_name in kwargs:
+            setattr(self, prop_name, kwargs[prop_name])
 
 
 class BIMRailingProperties(PropertyGroup):

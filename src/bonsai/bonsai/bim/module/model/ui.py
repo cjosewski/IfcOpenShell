@@ -33,6 +33,7 @@ from bonsai.bim.module.model.data import (
     AuthoringData,
     DoorData,
     RailingData,
+    RampData,
     RoofData,
     StairData,
     SverchokData,
@@ -348,6 +349,66 @@ class BIM_PT_stair(bpy.types.Panel):
             row = self.layout.row()
             row.label(text="No Stair Found")
             row.operator("bim.add_stair", icon="ADD", text="")
+
+
+class BIM_PT_ramp(bpy.types.Panel):
+    bl_label = "Ramp"
+    bl_idname = "BIM_PT_ramp"
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "scene"
+    bl_options = {"DEFAULT_CLOSED"}
+    bl_parent_id = "BIM_PT_tab_parametric_geometry"
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        element = tool.Ifc.get_entity(obj) if obj else None
+        return bool(element and element.is_a("IfcRampFlight"))
+
+    def draw(self, context):
+        if not RampData.is_loaded:
+            RampData.load()
+
+        obj = context.active_object
+        assert obj
+        props = tool.Model.get_ramp_props(obj)
+
+        if not RampData.data["pset_data"]:
+            row = self.layout.row()
+            row.label(text="Not a parametric ramp flight")
+            row.operator("bim.add_ramp", icon="ADD", text="")
+            return
+
+        row = self.layout.row(align=True)
+        row.label(text="Ramp parameters", icon="IPO_CONSTANT")
+        if props.is_editing:
+            row = self.layout.row(align=True)
+            row.operator("bim.finish_editing_ramp", icon="CHECKMARK", text="Finish Editing")
+            row.operator("bim.cancel_editing_ramp", icon="CANCEL", text="")
+            for prop_name in ("run", "rise", "width", "alignment"):
+                self.layout.prop(props, prop_name)
+            run, rise = props.run, props.rise
+        else:
+            row.operator("bim.enable_editing_ramp", icon="GREASEPENCIL", text="")
+            row.operator("bim.remove_ramp", icon="X", text="")
+            data = RampData.data["pset_data"]["data_dict"]
+            si_conversion = ifcopenshell.util.unit.calculate_unit_scale(tool.Ifc.get())
+            run, rise = data["run"] * si_conversion, data["rise"] * si_conversion
+            for label, value in (("Run", run), ("Rise", rise), ("Width", data["width"] * si_conversion)):
+                row = self.layout.row(align=True)
+                row.label(text=label)
+                row.label(text=tool.Unit.format_distance(value))
+            row = self.layout.row(align=True)
+            row.label(text="Alignment")
+            row.label(text=data["alignment"].title())
+
+        row = self.layout.row(align=True)
+        row.label(text="Slope")
+        row.label(text=tool.Model.format_ramp_slope(run, rise))
+        row = self.layout.row(align=True)
+        row.label(text="Sloped Length")
+        row.label(text=tool.Unit.format_distance(tool.Model.get_ramp_slope(run, rise)["sloped_length"]))
 
 
 class BIM_PT_wall(bpy.types.Panel):
