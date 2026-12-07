@@ -2099,6 +2099,76 @@ class Model(bonsai.core.tool.Model):
         vertices = [v.to_3d().xzy for v in vertices]
         return (vertices, edges, faces)
 
+    RampAlignment = Literal["CENTER", "LEFT", "RIGHT"]
+
+    @classmethod
+    def get_ramp_slope(cls, run: float, rise: float) -> dict[str, Optional[float]]:
+        """Slope of a ramp flight rising ``rise`` over the horizontal ``run``:
+        as a percentage, as ``n`` in 1:n (None when level), in degrees, and the
+        sloped length along its surface."""
+        return {
+            "percent": rise / run * 100 if run else None,
+            "ratio": run / abs(rise) if rise else None,
+            "degrees": degrees(atan(rise / run)) if run else 90.0,
+            "sloped_length": (run**2 + rise**2) ** 0.5,
+        }
+
+    @classmethod
+    def format_ramp_slope(cls, run: float, rise: float) -> str:
+        """e.g. ``"8.33 %, 1:12, 4.76°"`` for a 6.0 m run rising 0.5 m."""
+        slope = cls.get_ramp_slope(run, rise)
+        if slope["percent"] is None:
+            return "vertical"
+        ratio = slope["ratio"]
+        if ratio is None:
+            ratio_text = "level"
+        elif abs(ratio - round(ratio)) < 0.005:
+            ratio_text = f"1:{round(ratio)}"
+        else:
+            ratio_text = f"1:{ratio:.1f}"
+        return f"{slope['percent']:.2f} %, {ratio_text}, {slope['degrees']:.2f}°"
+
+    @classmethod
+    def get_ramp_outline(
+        cls, run: float, rise: float, width: float, alignment: RampAlignment
+    ) -> list[tuple[float, float]]:
+        """The flight's outline in its own tilted placement: a rectangle as long as
+        the sloped surface, ``width`` wide about the centre line, or to its left
+        or right, closed."""
+        length = (run**2 + rise**2) ** 0.5
+        y0, y1 = {"CENTER": (-width / 2, width / 2), "LEFT": (0.0, width), "RIGHT": (-width, 0.0)}[alignment]
+        return [(0.0, y0), (length, y0), (length, y1), (0.0, y1), (0.0, y0)]
+
+    @classmethod
+    def get_ramp_level_frame(cls, matrix: Matrix) -> Matrix:
+        """``matrix`` with its tilt removed: same origin, X turned to the
+        horizontal direction the flight runs in, Z up."""
+        x = Vector((matrix.col[0][0], matrix.col[0][1], 0.0))
+        x = x.normalized() if x.length > 1e-9 else Vector((1.0, 0.0, 0.0))
+        frame = Matrix.Identity(4)
+        frame.col[0][:3] = x
+        frame.col[1][:3] = Vector((-x.y, x.x, 0.0))
+        frame.col[2][:3] = Vector((0.0, 0.0, 1.0))
+        frame.translation = matrix.translation
+        return frame
+
+    @classmethod
+    def get_ramp_matrix(cls, level_frame: Matrix, run: float, rise: float) -> Matrix:
+        """The flight's placement: ``level_frame`` tilted about its Y axis so
+        that its X axis climbs ``rise`` over ``run``."""
+        return level_frame @ Matrix.Rotation(-atan(rise / run), 4, "Y")
+
+    @classmethod
+    def get_ramp_frame_from_points(cls, start: Vector, end: Vector) -> tuple[Matrix, float, float]:
+        """(level frame, run, rise) for a flight whose top centre line runs from
+        ``start`` (bottom) to ``end`` (top)."""
+        delta = end - start
+        run = delta.to_2d().length
+        x = Matrix.Identity(4)
+        x.col[0][:3] = Vector((delta.x, delta.y, 0.0))
+        x.translation = start
+        return cls.get_ramp_level_frame(x), run, delta.z
+
     @classmethod
     def regenerate_filling_opening_body(cls, filling: ifcopenshell.entity_instance) -> Optional[bpy.types.Object]:
         """Regenerate only the mapped source used by ``filling``'s opening so
