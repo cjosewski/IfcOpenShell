@@ -418,6 +418,11 @@ class DrawPolylineRamp(bpy.types.Operator, PolylineOperator, tool.Ifc.Operator):
         data = {"run": run, "rise": rise, "width": props.ramp_width, "alignment": props.ramp_alignment}
         make_parametric_ramp(obj, data)
         tool.Blender.select_and_activate_single_object(context, obj)
+        fmt = tool.Polyline.format_input_ui_units
+        self.report(
+            {"INFO"},
+            f"Ramp flight: run {fmt(run)}, rise {fmt(rise)}, slope {tool.Model.format_ramp_slope(run, rise)}",
+        )
 
     def modal(self, context, event):
         return IfcStore.execute_ifc_operator(self, context, event, method="MODAL")
